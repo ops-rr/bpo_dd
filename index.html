@@ -94,7 +94,7 @@
     <div class="card">
       <table>
         <thead>
-          <tr><th data-t="thAgent"></th><th data-t="thStatus"></th><th data-t="thDur"></th><th data-t="thSince"></th><th data-t="thSeen"></th></tr>
+          <tr><th data-t="thAgent"></th><th data-t="thCompany" id="thCompany" hidden></th><th data-t="thStatus"></th><th data-t="thDur"></th><th data-t="thSince"></th><th data-t="thSeen"></th></tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
@@ -114,7 +114,9 @@ import { getDatabase, ref, get, onValue, off }
 // =================================================================
 // 26.12.04：BPO 主管看專員即時狀態（RR Helper 寫入 duty_now/{company_id}/{uid}）
 // 登入：Google 帳號（BPO 主管用 DMS 登入的帳號）；看哪一家公司由 duty_viewers/{email} 決定
-//   鍵＝email 小寫、「.」換成「,」（Firebase 的鍵不能有點），值＝company_id 字串；不在名單上的帳號讀不到任何資料
+//   鍵＝email 小寫、「.」換成「,」（Firebase 的鍵不能有點）；不在名單上的帳號讀不到任何資料
+//   值：只看一家＝company_id 字串（例 "840065562678087"）；看多家＝底下每家一筆 {company_id}: true
+//   看多家時表格多一欄「公司」
 // 只在開頁時讀一次，之後只收有變動的那幾筆（onValue），不會一直重複讀
 // =================================================================
 const CONFIG = {
@@ -139,7 +141,7 @@ const CONFIG = {
 const TEXT = {
   zh: {
     title: "Shopee TW RR 專員即時狀態", loginHint: "請使用 DMS 登入用的 Google 帳號", loginBtn: "使用 Google 帳號登入", logout: "登出",
-    thAgent: "專員", thStatus: "狀態", thDur: "持續時間", thSince: "開始時間", thSeen: "最後回報",
+    thAgent: "專員", thCompany: "公司", thStatus: "狀態", thDur: "持續時間", thSince: "開始時間", thSeen: "最後回報",
     gone: "無訊號", updated: "資料更新",
     total: "全部專員", noMatch: "目前沒有符合的專員",
     empty: "今天還沒有專員上線紀錄", noAccess: (em) => `${em} 沒有查看權限，請聯絡管理者`, readErr: "沒有權限讀取資料，請聯絡管理者",
@@ -150,7 +152,7 @@ const TEXT = {
   },
   en: {
     title: "Shopee TW RR Agent Live Status", loginHint: "Sign in with the Google account you use for DMS", loginBtn: "Sign in with Google", logout: "Sign out",
-    thAgent: "Agent", thStatus: "Status", thDur: "Duration", thSince: "Since", thSeen: "Last update",
+    thAgent: "Agent", thCompany: "Company", thStatus: "Status", thDur: "Duration", thSince: "Since", thSeen: "Last update",
     gone: "No signal", updated: "Updated",
     total: "Total Agents", noMatch: "No agents in this status",
     empty: "No agents have checked in today", noAccess: (em) => `${em} does not have access. Please contact the administrator.`,
@@ -173,8 +175,8 @@ const auth = getAuth(fbApp);
 const db = getDatabase(fbApp);
 const $ = (id) => document.getElementById(id);
 
-let data = {};       // uid → 紀錄
-let liveRef = null;  // 目前監聽的 duty_now/{cid}
+let data = {};       // company_id → { uid → 紀錄 }
+let liveRefs = [];   // 目前監聽的 duty_now/{cid}（可能不只一家）
 let lastAt = null;   // 最後一次收到資料的時間
 
 /** 套用語言：固定文字＋重畫表格 */
@@ -219,7 +221,9 @@ $("loginBtn").addEventListener("click", async () => {
 $("logout").addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, async (user) => {
-  if (liveRef) { off(liveRef); liveRef = null; }
+  liveRefs.forEach((r) => off(r));
+  liveRefs = [];
+  $("thCompany").hidden = true;
   data = {};
   lastAt = null;
   emptyMsg = null;
@@ -232,27 +236,34 @@ onAuthStateChanged(auth, async (user) => {
   $("login").hidden = true;
   $("app").hidden = false;
   $("who").textContent = user.email;
-  // 這個帳號可以看哪一家公司
-  let cid = null;
+  // 這個帳號可以看哪幾家公司：字串＝一家；物件＝值為 true 的每一家
+  let cids = [];
   try {
     const key = String(user.email || "").toLowerCase().replace(/\./g, ",");
     const snap = await get(ref(db, `duty_viewers/${key}`));
-    cid = snap.exists() ? String(snap.val()) : null;
+    const v = snap.exists() ? snap.val() : null;
+    if (v && typeof v === "object") cids = Object.keys(v).filter((k) => v[k] === true);
+    else if (v != null && v !== "") cids = [String(v)];
   } catch (_) {}
-  if (!cid) {
+  if (!cids.length) {
     emptyMsg = () => T().noAccess(user.email);
     render();
     return;
   }
   emptyMsg = null;
-  liveRef = ref(db, `duty_now/${cid}`);
-  onValue(liveRef, (snap) => {
-    data = snap.val() || {};
-    lastAt = Date.now();
-    render();
-  }, () => {
-    emptyMsg = () => T().readErr;
-    render();
+  $("thCompany").hidden = cids.length < 2;
+  // 每家各自監聽，各自只收有變動的資料
+  cids.forEach((cid) => {
+    const r = ref(db, `duty_now/${cid}`);
+    liveRefs.push(r);
+    onValue(r, (snap) => {
+      data[cid] = snap.val() || {};
+      lastAt = Date.now();
+      render();
+    }, () => {
+      emptyMsg = () => T().readErr;
+      render();
+    });
   });
 });
 
@@ -272,7 +283,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 function render() {
   const now = Date.now();
   const today = tpeDate(now);
-  const list = Object.values(data)
+  const multi = !$("thCompany").hidden;
+  const list = Object.values(data).flatMap((c) => Object.values(c || {}))
     .filter((x) => x && x.seen_ms && tpeDate(x.seen_ms) === today)
     .map((x) => {
       const d = CONFIG.DUTY[String(x.duty)] || { name: `Status ${x.duty}`, c: "var(--off)", cb: "var(--off-bg)", order: 3 };
@@ -309,7 +321,7 @@ function render() {
   if (!shown.length) $("empty").textContent = emptyMsg ? emptyMsg() : list.length ? T().noMatch : T().empty;
   $("rows").innerHTML = shown.map((x) => `
     <tr class="${x.gone ? "gone" : ""}">
-      <td>${esc(x.name)}</td>
+      <td>${esc(x.name)}</td>${multi ? `<td>${esc(x.company || "")}</td>` : ""}
       <td><span class="tag" style="--c:${x.gone ? "var(--gone)" : x.d.c};--cb:${x.gone ? "var(--off-bg)" : x.d.cb}">${esc(x.d.name)}</span></td>
       <td class="dur ${x.warn && !x.gone ? "warn" : ""}">${fmtDur(x.dur)}</td>
       <td>${x.since_ms ? tpeTime(x.since_ms) : ""}</td>
