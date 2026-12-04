@@ -24,6 +24,8 @@
   .logo { width: 28px; height: 28px; flex: none; display: block; }
   #login .logo { width: 44px; height: 44px; margin-bottom: 14px; }
   header .meta { color: var(--sub); font-size: 13px; display: flex; gap: 16px; align-items: center; }
+  header .info { display: flex; gap: 16px; min-width: 0; }
+  .tile .ls { display: none; }   /* 手機版才用的短名稱 */
   main { max-width: 1100px; margin: 20px auto; padding: 0 24px; }
   button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card);
     padding: 6px 14px; border-radius: 6px; color: var(--text); }
@@ -70,22 +72,22 @@
     header { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; }
     header h1 { font-size: 16px; flex: 1 1 100%; }
     .logo { width: 24px; height: 24px; }
-    header .meta { flex: 1 1 100%; justify-content: space-between; gap: 8px; font-size: 12px; flex-wrap: wrap; }
-    #who { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 第二行：左邊 email／更新時間上下兩行，右邊 Sign out＋語言切換 */
+    header .meta { flex: 1 1 100%; gap: 8px; font-size: 12px; }
+    header .info { flex: 1 1 auto; flex-direction: column; gap: 0; line-height: 1.4; }
+    #who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #logout, .lang button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
+    #logout, header .lang { flex: none; }
     main { margin: 12px auto; padding: 0 12px; }
     #login { margin: 8vh 16px; padding: 22px; }
 
-    /* 上方格子：3＋2 兩排，用 1px 間隙畫格線 */
-    .tiles { grid-template-columns: repeat(6, 1fr); gap: 1px; background: var(--line); margin-bottom: 12px; }
-    .tile { border-left: 0; background: var(--card); padding: 10px 10px 8px; grid-column: span 2; }
-    /* 上排：全部、On Duty、Off Duty；下排：Break、無訊號 */
-    .tile[data-k="all"] { order: 1; }
-    .tile[data-k="1"]   { order: 2; }
-    .tile[data-k="-1"]  { order: 3; }
-    .tile[data-k="2"]   { order: 4; grid-column: span 3; }
-    .tile[data-k="gone"] { order: 5; grid-column: span 3; }
-    .tile .l { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .tile .n { font-size: 18px; margin-top: 2px; }
+    /* 上方格子：五格一排，數字在上、名稱在下（全部改用短名稱） */
+    .tiles { margin-bottom: 12px; }
+    .tile { display: flex; flex-direction: column; align-items: center; padding: 8px 2px 6px; text-align: center; }
+    .tile .n { order: -1; font-size: 20px; margin-top: 0; line-height: 1.2; }
+    .tile .l { font-size: 11px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .tile .lf { display: none; }
+    .tile .ls { display: inline; }
 
     /* 表格改成一人一張卡：第一行 專員＋狀態，第二行 公司，第三行 持續時間／開始／最後回報 */
     thead { display: none; }
@@ -124,10 +126,9 @@
   <header>
     <h1><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#ee4d2d"/><text x="32" y="45" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700" fill="#fff">S</text></svg><span data-t="title"></span></h1>
     <div class="meta">
-      <span id="who"></span>
-      <span id="updated"></span>
-      <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="zh">中文</button></div>
+      <div class="info"><span id="who"></span><span id="updated"></span></div>
       <button id="logout" data-t="logout"></button>
+      <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="zh">中文</button></div>
     </div>
   </header>
   <main>
@@ -184,7 +185,7 @@ const TEXT = {
     title: "Shopee TW RR 專員即時狀態", loginHint: "請使用 DMS 登入用的 Google 帳號", loginBtn: "使用 Google 帳號登入", logout: "登出",
     thAgent: "專員", thCompany: "公司", thStatus: "狀態", thDur: "持續時間", thSince: "開始時間", thSeen: "最後回報",
     gone: "無訊號", updated: "資料更新",
-    total: "全部專員", noMatch: "目前沒有符合的專員",
+    total: "全部專員", totalShort: "全部", noMatch: "目前沒有符合的專員",
     empty: "今天還沒有專員上線紀錄", noAccess: (em) => `${em} 沒有查看權限，請聯絡管理者`, readErr: "沒有權限讀取資料，請聯絡管理者",
     note: (m) => `只列出今天有回報的專員。狀態時間以專員最後一次切換為準；「無訊號」表示超過 ${m} 分鐘沒有回報（Chrome 已關閉、電腦睡眠或網路中斷）。`,
     dur: (h, m) => (h ? `${h} 小時 ${m} 分` : m < 1 ? "不到 1 分" : `${m} 分`),
@@ -195,7 +196,7 @@ const TEXT = {
     title: "Shopee TW RR Agent Live Status", loginHint: "Sign in with the Google account you use for DMS", loginBtn: "Sign in with Google", logout: "Sign out",
     thAgent: "Agent", thCompany: "Company", thStatus: "Status", thDur: "Duration", thSince: "Since", thSeen: "Last update",
     gone: "No signal", updated: "Updated",
-    total: "Total Agents", noMatch: "No agents in this status",
+    total: "Total Agents", totalShort: "Total", noMatch: "No agents in this status",
     empty: "No agents have checked in today", noAccess: (em) => `${em} does not have access. Please contact the administrator.`,
     readErr: "No permission to read data. Please contact the administrator.",
     note: (m) => `Only agents who checked in today are listed. Duration counts from the agent's last status change. "No signal" means no update for over ${m} minutes (Chrome closed, computer asleep or offline).`,
@@ -341,15 +342,15 @@ function render() {
   const live = list.filter((x) => !x.gone);
   const cnt = (k) => live.filter((x) => String(x.duty) === k).length;
   const tiles = [
-    { k: "all", l: T().total, n: list.length },
+    { k: "all", l: T().total, ls: T().totalShort, n: list.length },
     { k: "1", l: "On Duty", n: cnt("1"), c: "var(--on)", cb: "var(--on-bg)" },
-    { k: "2", l: "Break", n: cnt("2"), c: "var(--brk)", cb: "var(--brk-bg)" },
     { k: "-1", l: "Off Duty", n: cnt("-1"), c: "var(--off)", cb: "var(--off-bg)" },
+    { k: "2", l: "Break", n: cnt("2"), c: "var(--brk)", cb: "var(--brk-bg)" },
     { k: "gone", l: T().gone, n: list.length - live.length, c: "var(--gone)", cb: "var(--off-bg)" },
   ];
   $("tiles").innerHTML = tiles.map((t) =>
     `<div class="tile${(filterKey || "all") === t.k ? " on" : ""}" data-k="${t.k}">` +
-    `<div class="l">${t.l}</div><div class="n">${t.n}</div></div>`).join("");
+    `<div class="l"><span class="lf">${t.l}</span><span class="ls">${t.ls || t.l}</span></div><div class="n">${t.n}</div></div>`).join("");
 
   // 篩選
   const shown = !filterKey ? list
