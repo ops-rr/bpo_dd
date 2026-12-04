@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shopee TW RR Agent Live Status</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%23ee4d2d%22/%3E%3Ctext%20x%3D%2232%22%20y%3D%2245%22%20text-anchor%3D%22middle%22%20font-family%3D%22Arial%2C%20Helvetica%2C%20sans-serif%22%20font-size%3D%2238%22%20font-weight%3D%22700%22%20fill%3D%22%23fff%22%3ES%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RR Live Status">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   :root {
     --bg: #f6f6f6; --card: #fff; --line: #e5e5e5; --text: #1d2a4d; --sub: #5f6b85;
@@ -26,6 +33,16 @@
   header .meta { color: var(--sub); font-size: 13px; display: flex; gap: 16px; align-items: center; }
   header .info { display: flex; gap: 16px; min-width: 0; }
   .tile .ls { display: none; }   /* 手機版才用的短名稱 */
+  /* 連線燈號：綠＝即時連線中；紅＝斷線、重新連線中（閃爍） */
+  header .info { align-items: center; gap: 8px; }
+  #conn { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; background: var(--gone); }
+  #conn.ok { background: var(--on); box-shadow: 0 0 0 3px rgba(31,157,99,.18); }
+  #conn.bad { background: var(--warn); box-shadow: 0 0 0 3px rgba(209,36,47,.18); animation: blink 1.2s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  #conn { cursor: pointer; }
+  #connTip { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #connTip.ok { color: var(--on); } #connTip.bad { color: var(--warn); }
+  button.ib { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
   main { max-width: 1100px; margin: 20px auto; padding: 0 24px; }
   button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card);
     padding: 6px 14px; border-radius: 6px; color: var(--text); }
@@ -72,12 +89,13 @@
     header { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; }
     header h1 { font-size: 16px; flex: 1 1 100%; }
     .logo { width: 24px; height: 24px; }
-    /* 第二行：左邊 email／更新時間上下兩行，右邊 Sign out＋語言切換 */
+    /* 第二行：燈號＋帳號（左），重新整理、登出、語言切換（右） */
     header .meta { flex: 1 1 100%; gap: 8px; font-size: 12px; }
-    header .info { flex: 1 1 auto; flex-direction: column; gap: 0; line-height: 1.4; }
-    #who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #logout, .lang button { padding: 4px 10px; font-size: 12px; white-space: nowrap; }
-    #logout, header .lang { flex: none; }
+    header .info { flex: 1 1 auto; min-width: 0; }
+    #who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    #logout, .lang button { padding: 4px 8px; font-size: 12px; white-space: nowrap; }
+    button.ib { width: 28px; height: 28px; }
+    #reload, #logout, header .lang { flex: none; }
     main { margin: 12px auto; padding: 0 12px; }
     #login { margin: 8vh 16px; padding: 22px; }
 
@@ -126,7 +144,8 @@
   <header>
     <h1><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#ee4d2d"/><text x="32" y="45" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="38" font-weight="700" fill="#fff">S</text></svg><span data-t="title"></span></h1>
     <div class="meta">
-      <div class="info"><span id="who"></span><span id="updated"></span></div>
+      <div class="info"><i id="conn"></i><span id="connTip" hidden></span><span id="who"></span></div>
+      <button id="reload" class="ib"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
       <button id="logout" data-t="logout"></button>
       <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="zh">中文</button></div>
     </div>
@@ -184,7 +203,7 @@ const TEXT = {
   zh: {
     title: "Shopee TW RR 專員即時狀態", loginHint: "請使用 DMS 登入用的 Google 帳號", loginBtn: "使用 Google 帳號登入", logout: "登出",
     thAgent: "專員", thCompany: "公司", thStatus: "狀態", thDur: "持續時間", thSince: "開始時間", thSeen: "最後回報",
-    gone: "無訊號", updated: "資料更新",
+    gone: "無訊號", reload: "重新整理", connOk: "即時連線中", connBad: "連線中斷，重新連線中…", connBadShort: "重新連線中…",
     total: "全部專員", totalShort: "全部", noMatch: "目前沒有符合的專員",
     empty: "今天還沒有專員上線紀錄", noAccess: (em) => `${em} 沒有查看權限，請聯絡管理者`, readErr: "沒有權限讀取資料，請聯絡管理者",
     note: (m) => `只列出今天有回報的專員。狀態時間以專員最後一次切換為準；「無訊號」表示超過 ${m} 分鐘沒有回報（Chrome 已關閉、電腦睡眠或網路中斷）。`,
@@ -195,7 +214,7 @@ const TEXT = {
   en: {
     title: "Shopee TW RR Agent Live Status", loginHint: "Sign in with the Google account you use for DMS", loginBtn: "Sign in with Google", logout: "Sign out",
     thAgent: "Agent", thCompany: "Company", thStatus: "Status", thDur: "Duration", thSince: "Since", thSeen: "Last update",
-    gone: "No signal", updated: "Updated",
+    gone: "No signal", reload: "Refresh", connOk: "Live", connBad: "Disconnected, reconnecting…", connBadShort: "Reconnecting…",
     total: "Total Agents", totalShort: "Total", noMatch: "No agents in this status",
     empty: "No agents have checked in today", noAccess: (em) => `${em} does not have access. Please contact the administrator.`,
     readErr: "No permission to read data. Please contact the administrator.",
@@ -219,7 +238,7 @@ const $ = (id) => document.getElementById(id);
 
 let data = {};       // company_id → { uid → 紀錄 }
 let liveRefs = [];   // 目前監聽的 duty_now/{cid}（可能不只一家）
-let lastAt = null;   // 最後一次收到資料的時間
+let connected = null; // 跟 Firebase 的連線：true／false／null（還沒登入）
 
 /** 套用語言：固定文字＋重畫表格 */
 function applyLang() {
@@ -236,6 +255,28 @@ document.querySelectorAll(".lang button").forEach((b) => b.addEventListener("cli
   applyLang();
 }));
 applyLang();
+// ---------- 連線狀態：Firebase 本機就知道有沒有連上，不耗用量 ----------
+// 斷線時 Firebase 會自動重連並補上最新資料；這裡只是讓主管看得出畫面是不是最新的
+onValue(ref(db, ".info/connected"), (snap) => {
+  connected = snap.val() === true;
+  if (!$("app").hidden) render();
+});
+$("reload").addEventListener("click", () => location.reload());
+// 手機沒有滑鼠提示：點燈號就在旁邊顯示 3 秒文字說明（顯示時暫時蓋掉帳號）
+let tipTimer = null;
+$("conn").addEventListener("click", () => {
+  if (connected == null) return;
+  $("connTip").textContent = connected ? T().connOk : T().connBadShort;
+  $("connTip").className = connected ? "ok" : "bad";
+  $("connTip").hidden = false;
+  $("who").hidden = true;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => { $("connTip").hidden = true; $("who").hidden = false; }, 3000);
+});
+
+// ---------- 安裝成 app：註冊 service worker（不做快取） ----------
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
 // ---------- 篩選：點上方四格；點同一格再點一次＝取消篩選 ----------
 $("tiles").addEventListener("click", (e) => {
   const t = e.target.closest(".tile");
@@ -267,7 +308,6 @@ onAuthStateChanged(auth, async (user) => {
   liveRefs = [];
   $("thCompany").hidden = true;
   data = {};
-  lastAt = null;
   emptyMsg = null;
   filterKey = null;
   if (!user) {
@@ -277,7 +317,8 @@ onAuthStateChanged(auth, async (user) => {
   }
   $("login").hidden = true;
   $("app").hidden = false;
-  $("who").textContent = user.email;
+  $("who").textContent = String(user.email || "").split("@")[0];
+  $("who").title = user.email || "";
   // 這個帳號可以看哪幾家公司：字串＝一家；物件＝值為 true 的每一家
   let cids = [];
   try {
@@ -300,7 +341,6 @@ onAuthStateChanged(auth, async (user) => {
     liveRefs.push(r);
     onValue(r, (snap) => {
       data[cid] = snap.val() || {};
-      lastAt = Date.now();
       render();
     }, () => {
       emptyMsg = () => T().readErr;
@@ -370,7 +410,10 @@ function render() {
       <td class="c-seen sub" data-label="${esc(T().thSeen)}">${tpeTime(x.seen_ms)}${x.gone ? (lang === "zh" ? `（${T().gone}）` : ` (${T().gone})`) : ""}</td>
     </tr>`).join("");
 
-  $("updated").textContent = lastAt ? `${T().updated} ${tpeTime(lastAt)}` : "";
+  $("conn").className = connected == null ? "" : connected ? "ok" : "bad";
+  $("conn").title = connected == null ? "" : connected ? T().connOk : T().connBad;
+  $("reload").title = T().reload;
+  $("reload").setAttribute("aria-label", T().reload);
 }
 
 // 持續時間、無訊號只是用現在時間重算，不重新讀資料
