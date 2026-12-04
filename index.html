@@ -65,6 +65,47 @@
   .lang button { border: 0; border-radius: 0; padding: 5px 10px; color: var(--sub); }
   .lang button.on { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
   #login .lang { float: right; }
+  /* ---------- 手機（窄螢幕） ---------- */
+  @media (max-width: 720px) {
+    header { flex-wrap: wrap; gap: 8px 12px; padding: 12px 16px; }
+    header h1 { font-size: 16px; flex: 1 1 100%; }
+    .logo { width: 24px; height: 24px; }
+    header .meta { flex: 1 1 100%; justify-content: space-between; gap: 8px; font-size: 12px; flex-wrap: wrap; }
+    #who { flex: 1 1 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    main { margin: 12px auto; padding: 0 12px; }
+    #login { margin: 8vh 16px; padding: 22px; }
+
+    /* 上方格子：3＋2 兩排，用 1px 間隙畫格線 */
+    .tiles { grid-template-columns: repeat(6, 1fr); gap: 1px; background: var(--line); margin-bottom: 12px; }
+    .tile { border-left: 0; background: var(--card); padding: 10px 10px 8px; grid-column: span 2; }
+    /* 上排：全部、On Duty、Off Duty；下排：Break、無訊號 */
+    .tile[data-k="all"] { order: 1; }
+    .tile[data-k="1"]   { order: 2; }
+    .tile[data-k="-1"]  { order: 3; }
+    .tile[data-k="2"]   { order: 4; grid-column: span 3; }
+    .tile[data-k="gone"] { order: 5; grid-column: span 3; }
+    .tile .l { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tile .n { font-size: 18px; margin-top: 2px; }
+
+    /* 表格改成一人一張卡：第一行 專員＋狀態，第二行 公司，第三行 持續時間／開始／最後回報 */
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      grid-template-areas: "name st" "co co" "dur dur" "since seen"; }
+    tbody tr:last-child { border-bottom: 0; }
+    td { border: 0 !important; padding: 0 !important; white-space: normal; }
+    .c-name { grid-area: name; font-weight: 600; font-size: 15px; }
+    .c-st { grid-area: st; text-align: right; }
+    .c-co { grid-area: co; color: var(--sub); font-size: 12px; margin-top: -4px; }
+    .c-dur { grid-area: dur; font-size: 13px; }
+    .c-since { grid-area: since; }
+    .c-seen { grid-area: seen; }
+    .c-since, .c-seen { font-size: 12px; color: var(--sub); }
+    .c-seen { text-align: right; }
+    .c-since::before, .c-seen::before { content: attr(data-label) " "; }
+    tr.gone .c-name { color: var(--gone); }
+  }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -321,11 +362,11 @@ function render() {
   if (!shown.length) $("empty").textContent = emptyMsg ? emptyMsg() : list.length ? T().noMatch : T().empty;
   $("rows").innerHTML = shown.map((x) => `
     <tr class="${x.gone ? "gone" : ""}">
-      <td>${esc(x.name)}</td>${multi ? `<td>${esc(x.company || "")}</td>` : ""}
-      <td><span class="tag" style="--c:${x.gone ? "var(--gone)" : x.d.c};--cb:${x.gone ? "var(--off-bg)" : x.d.cb}">${esc(x.d.name)}</span></td>
-      <td class="dur ${x.warn && !x.gone ? "warn" : ""}">${fmtDur(x.dur)}</td>
-      <td>${x.since_ms ? tpeTime(x.since_ms) : ""}</td>
-      <td class="sub">${tpeTime(x.seen_ms)}${x.gone ? (lang === "zh" ? `（${T().gone}）` : ` (${T().gone})`) : ""}</td>
+      <td class="c-name">${esc(x.name)}</td>${multi ? `<td class="c-co">${esc(x.company || "")}</td>` : ""}
+      <td class="c-st"><span class="tag" style="--c:${x.gone ? "var(--gone)" : x.d.c};--cb:${x.gone ? "var(--off-bg)" : x.d.cb}">${esc(x.d.name)}</span></td>
+      <td class="c-dur dur ${x.warn && !x.gone ? "warn" : ""}">${fmtDur(x.dur)}</td>
+      <td class="c-since" data-label="${esc(T().thSince)}">${x.since_ms ? tpeTime(x.since_ms) : ""}</td>
+      <td class="c-seen sub" data-label="${esc(T().thSeen)}">${tpeTime(x.seen_ms)}${x.gone ? (lang === "zh" ? `（${T().gone}）` : ` (${T().gone})`) : ""}</td>
     </tr>`).join("");
 
   $("updated").textContent = lastAt ? `${T().updated} ${tpeTime(lastAt)}` : "";
