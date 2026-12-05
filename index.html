@@ -77,6 +77,8 @@
   .tag { display: inline-block; padding: 1px 8px; border-radius: 2px; font-size: 12px; font-weight: 600;
     color: var(--c); background: var(--cb); }
   .dur.warn { color: var(--warn); font-weight: 600; }
+  tr.grp td { background: #fafafa; font-weight: 700; font-size: 13px; color: var(--text); padding: 8px 16px; }
+  tr.grp .gn { color: var(--sub); font-weight: 600; margin-left: 8px; }
   .sub { color: var(--sub); font-size: 12px; }
   .empty { padding: 40px; text-align: center; color: var(--sub); }
   .note { color: var(--sub); font-size: 12px; margin-top: 10px; }
@@ -125,6 +127,8 @@
     .c-seen { text-align: right; }
     .c-since::before, .c-seen::before { content: attr(data-label) " "; }
     tr.gone .c-name { color: var(--gone); }
+    tbody tr.grp { display: block; padding: 0; }
+    tbody tr.grp td { display: block; padding: 8px 14px !important; }
   }
   [hidden] { display: none !important; }
 </style>
@@ -178,6 +182,8 @@ import { getDatabase, ref, get, onValue, off }
 //   鍵＝email 小寫、「.」換成「,」（Firebase 的鍵不能有點）；不在名單上的帳號讀不到任何資料
 //   值：只看一家＝company_id 字串（例 "840065562678087"）；看多家＝底下每家一筆 {company_id}: true
 //   看多家時表格多一欄「公司」
+// 26.12.07：照 DMS 組別分組：duty_now 的 type＝agent_type_id；組名對照表 duty_types/{agent_type_id} = "組名"（Chris 維護）
+//   對照表裡沒有的 ID 歸在「未分組」並顯示 ID，方便補對照表
 // 只在開頁時讀一次，之後只收有變動的那幾筆（onValue），不會一直重複讀
 // =================================================================
 const CONFIG = {
@@ -204,7 +210,7 @@ const TEXT = {
     title: "Shopee TW RR 專員即時狀態", loginHint: "請使用 DMS 登入用的 Google 帳號", loginBtn: "使用 Google 帳號登入", logout: "登出",
     thAgent: "專員", thCompany: "公司", thStatus: "狀態", thDur: "持續時間", thSince: "開始時間", thSeen: "最後回報",
     gone: "無訊號", reload: "重新整理", connOk: "即時連線中", connBad: "連線中斷，重新連線中…", connBadShort: "重新連線中…",
-    total: "全部專員", totalShort: "全部", noMatch: "目前沒有符合的專員",
+    total: "全部專員", totalShort: "全部", noMatch: "目前沒有符合的專員", ungrouped: "未分組",
     empty: "今天還沒有專員上線紀錄", noAccess: (em) => `${em} 沒有查看權限，請聯絡管理者`, readErr: "沒有權限讀取資料，請聯絡管理者",
     note: (m) => `只列出今天有回報的專員。狀態時間以專員最後一次切換為準；「無訊號」表示超過 ${m} 分鐘沒有回報（Chrome 已關閉、電腦睡眠或網路中斷）。`,
     dur: (h, m) => (h ? `${h} 小時 ${m} 分` : m < 1 ? "不到 1 分" : `${m} 分`),
@@ -215,7 +221,7 @@ const TEXT = {
     title: "Shopee TW RR Agent Live Status", loginHint: "Sign in with the Google account you use for DMS", loginBtn: "Sign in with Google", logout: "Sign out",
     thAgent: "Agent", thCompany: "Company", thStatus: "Status", thDur: "Duration", thSince: "Since", thSeen: "Last update",
     gone: "No signal", reload: "Refresh", connOk: "Live", connBad: "Disconnected, reconnecting…", connBadShort: "Reconnecting…",
-    total: "Total Agents", totalShort: "Total", noMatch: "No agents in this status",
+    total: "Total Agents", totalShort: "Total", noMatch: "No agents in this status", ungrouped: "Ungrouped",
     empty: "No agents have checked in today", noAccess: (em) => `${em} does not have access. Please contact the administrator.`,
     readErr: "No permission to read data. Please contact the administrator.",
     note: (m) => `Only agents who checked in today are listed. Duration counts from the agent's last status change. "No signal" means no update for over ${m} minutes (Chrome closed, computer asleep or offline).`,
@@ -239,6 +245,7 @@ const $ = (id) => document.getElementById(id);
 let data = {};       // company_id → { uid → 紀錄 }
 let liveRefs = [];   // 目前監聽的 duty_now/{cid}（可能不只一家）
 let connected = null; // 跟 Firebase 的連線：true／false／null（還沒登入）
+let types = {};       // agent_type_id → 組名（duty_types）
 
 /** 套用語言：固定文字＋重畫表格 */
 function applyLang() {
@@ -305,6 +312,7 @@ $("logout").addEventListener("click", () => signOut(auth));
 
 onAuthStateChanged(auth, async (user) => {
   liveRefs.forEach((r) => off(r));
+  types = {};
   liveRefs = [];
   $("thCompany").hidden = true;
   data = {};
@@ -335,6 +343,10 @@ onAuthStateChanged(auth, async (user) => {
   }
   emptyMsg = null;
   $("thCompany").hidden = cids.length < 2;
+  // 組名對照表
+  const tr = ref(db, "duty_types");
+  liveRefs.push(tr);
+  onValue(tr, (snap) => { types = snap.val() || {}; render(); }, () => {});
   // 每家各自監聽，各自只收有變動的資料
   cids.forEach((cid) => {
     const r = ref(db, `duty_now/${cid}`);
@@ -401,14 +413,29 @@ function render() {
   if (emptyMsg) shown.length = 0;
   $("empty").hidden = shown.length > 0;
   if (!shown.length) $("empty").textContent = emptyMsg ? emptyMsg() : list.length ? T().noMatch : T().empty;
-  $("rows").innerHTML = shown.map((x) => `
+  // 照組別分組：組名排序，未分組放最後；組內維持原本的排序
+  const cols = multi ? 6 : 5;
+  const groups = new Map();
+  shown.forEach((x) => {
+    const name = x.type && types[x.type] ? String(types[x.type]) : null;
+    const key = name || "\uffff";
+    if (!groups.has(key)) groups.set(key, { name, ids: new Set(), rows: [] });
+    const g = groups.get(key);
+    g.rows.push(x);
+    if (!name && x.type) g.ids.add(x.type);
+  });
+  const ordered = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, g]) => g);
+  const showHead = ordered.length > 1 || (ordered[0] && !ordered[0].name);
+  $("rows").innerHTML = ordered.map((g) => (showHead ? `
+    <tr class="grp"><td colspan="${cols}">${esc(g.name || T().ungrouped)}<span class="gn">${g.rows.length}</span>${!g.name && g.ids.size ? `<span class="gn">（ID ${esc([...g.ids].join(", "))}）</span>` : ""}</td></tr>` : "") +
+    g.rows.map((x) => `
     <tr class="${x.gone ? "gone" : ""}">
       <td class="c-name">${esc(x.name)}</td>${multi ? `<td class="c-co">${esc(x.company || "")}</td>` : ""}
       <td class="c-st"><span class="tag" style="--c:${x.gone ? "var(--gone)" : x.d.c};--cb:${x.gone ? "var(--off-bg)" : x.d.cb}">${esc(x.d.name)}</span></td>
       <td class="c-dur dur ${x.warn && !x.gone ? "warn" : ""}">${fmtDur(x.dur)}</td>
       <td class="c-since" data-label="${esc(T().thSince)}">${x.since_ms ? tpeTime(x.since_ms) : ""}</td>
       <td class="c-seen sub" data-label="${esc(T().thSeen)}">${tpeTime(x.seen_ms)}${x.gone ? (lang === "zh" ? `（${T().gone}）` : ` (${T().gone})`) : ""}</td>
-    </tr>`).join("");
+    </tr>`).join("")).join("");
 
   $("conn").className = connected == null ? "" : connected ? "ok" : "bad";
   $("conn").title = connected == null ? "" : connected ? T().connOk : T().connBad;
